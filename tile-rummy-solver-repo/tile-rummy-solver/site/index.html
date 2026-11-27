@@ -22,6 +22,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="site.css">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Tile Rummy Solver", "url": "https://tilerummysolver.com/", "applicationCategory": "GameApplication", "operatingSystem": "Any (web browser)", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "description": "Free tile rummy solver for Rummikub-style games. Enter the table and your rack to see the move that plays the most tiles, with jokers.", "author": {"@type": "Person", "name": "Carlo J"}}</script>
 <style>
@@ -98,7 +99,8 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 19px; margin
 :root[data-theme="dark"] .cell:not(.on).k0, :root[data-theme="dark"] .ctab.k0:not([aria-selected="true"]) { color: #ff8a80; }
 :root[data-theme="dark"] .cell:not(.on).k1, :root[data-theme="dark"] .ctab.k1:not([aria-selected="true"]) { color: #8ab4ff; }
 :root[data-theme="dark"] .cell:not(.on).k3, :root[data-theme="dark"] .ctab.k3:not([aria-selected="true"]) { color: #f0a85a; }
-.btn.try-ex { margin-top: 10px; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.hero-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.btn.try-ex { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 /* Dark mode: unselected tiles were too faint to read */
 :root[data-theme="dark"] .cell:not(.on) { opacity: .8; border-color: #4a5a55; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cell:not(.on) { opacity: .8; border-color: #4a5a55; } }
@@ -209,7 +211,10 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
     <h1>Tile Rummy Solver</h1>
     <p class="byline">by Carlo J</p>
     <p class="lede">Tap your tiles. Get the best move. Works with Rummikub-style games.</p>
-    <button type="button" class="btn try-ex" id="example-top">▶ See an example</button>
+    <div class="hero-btns">
+      <button type="button" class="btn try-ex" id="example-top">▶ See an example</button>
+      <button type="button" class="btn try-ex" id="install-btn" hidden>📲 Install app</button>
+    </div>
   </header>
 
   <div class="legend-row" aria-label="How tapping works">
@@ -531,9 +536,11 @@ async function runSolve() {
       </details>` : ''}
       <div class="apply-bar">
         <button type="button" class="btn apply" id="apply">✓ I played this</button>
+        <button type="button" class="btn ghost" id="share">🔗 Share this move</button>
       </div>`;
     lastPlayed = played;
     document.getElementById('apply').addEventListener('click', applyMove);
+    document.getElementById('share').addEventListener('click', sharePosition);
   }
 }
 
@@ -547,7 +554,7 @@ function applyMove() {
   });
   lastPlayed = null;
   state.initial = false; state.ex = false;
-  render(); save();
+  render(); save(); clearTimeout(solveTimer);
   const out = document.getElementById('result');
   const left = state.rack.flat().reduce((a, b) => a + b, 0) + state.rj;
   out.innerHTML = `
@@ -607,9 +614,65 @@ function updateTabCounts() {
   });
 }
 
+// Shared positions: #p=<table><rack><table jokers><rack jokers><first meld>
+// Each grid is 52 counts (0-2), packed 3 per letter: 18 letters per grid.
+const PACK = 'abcdefghijklmnopqrstuvwxyz0';
+const cellsOf = g => { const a = []; for (let c = 0; c < 4; c++) for (let v = 1; v <= 13; v++) a.push(g[c][v]); return a; };
+function packGrid(g) {
+  const a = cellsOf(g); let out = '';
+  for (let i = 0; i < 52; i += 3) out += PACK[(a[i] || 0) * 9 + (a[i + 1] || 0) * 3 + (a[i + 2] || 0)];
+  return out;
+}
+function unpackGrid(str) {
+  const a = [];
+  for (const ch of str) { const n = PACK.indexOf(ch); if (n < 0) return null; a.push(Math.floor(n / 9), Math.floor(n / 3) % 3, n % 3); }
+  const g = empty(); let i = 0;
+  for (let c = 0; c < 4; c++) for (let v = 1; v <= 13; v++) g[c][v] = a[i++];
+  return g;
+}
+const positionCode = () => packGrid(state.table) + packGrid(state.rack) + state.tj + state.rj + (state.initial ? 1 : 0);
+function loadSharedFromHash() {
+  const m = /^#p=([a-z0]{36})([0-2])([0-2])([01])$/.exec(location.hash);
+  if (!m) return false;
+  const table = unpackGrid(m[1].slice(0, 18)), rack = unpackGrid(m[1].slice(18));
+  const tj = +m[2], rj = +m[3];
+  if (!table || !rack || tj + rj > 2) return false;
+  for (let c = 0; c < 4; c++) for (let v = 1; v <= 13; v++) if (table[c][v] + rack[c][v] > 2) return false;
+  state.table = table; state.rack = rack; state.tj = tj; state.rj = rj; state.initial = m[4] === '1'; state.ex = false;
+  history.replaceState(null, '', location.pathname + location.search);   // later edits shouldn't reload the shared board
+  render(); save(); runSolve(); setTimeout(showResult, 300);
+  if (typeof gtag === 'function') gtag('event', 'open_shared');
+  return true;
+}
+async function sharePosition() {
+  const url = location.origin + location.pathname + '#p=' + positionCode();
+  const btn = document.getElementById('share');
+  if (typeof gtag === 'function') gtag('event', 'share');
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: 'Tile Rummy Solver', text: 'Here’s the best move for this board:', url }); } catch (e) {}
+    return;
+  }
+  try { await navigator.clipboard.writeText(url); btn.textContent = '✓ Link copied'; }
+  catch (e) { prompt('Copy this link:', url); }
+  setTimeout(() => { if (btn.isConnected) btn.textContent = '🔗 Share this move'; }, 2500);
+}
+
+// "Install app" button: shown only when the browser offers installing
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.getElementById('install-btn').hidden = false; });
+document.getElementById('install-btn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  const r = await installEvt.userChoice;
+  if (typeof gtag === 'function') gtag('event', 'install_prompt', { outcome: r.outcome });
+  installEvt = null; document.getElementById('install-btn').hidden = true;
+});
+window.addEventListener('appinstalled', () => { document.getElementById('install-btn').hidden = true; });
+
 // Practice puzzles: tilerummysolver.com/#puzzle-3 opens that position
 const PUZZLES = [{"id": "puzzle-1", "table": [[0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]], "rack": [[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "tj": 0, "rj": 0, "initial": false}, {"id": "puzzle-2", "table": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "rack": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "tj": 0, "rj": 0, "initial": false}, {"id": "puzzle-3", "table": [[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]], "rack": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "tj": 0, "rj": 0, "initial": false}, {"id": "puzzle-4", "table": [[0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "rack": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]], "tj": 0, "rj": 0, "initial": false}, {"id": "puzzle-5", "table": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "rack": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]], "tj": 1, "rj": 0, "initial": false}, {"id": "puzzle-6", "table": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "rack": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0], [0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "tj": 0, "rj": 0, "initial": true}];
 function loadPuzzleFromHash() {
+  if (loadSharedFromHash()) return true;
   const p = PUZZLES.find(x => '#' + x.id === location.hash);
   if (!p) return false;
   state.table = JSON.parse(JSON.stringify(p.table)); state.rack = JSON.parse(JSON.stringify(p.rack));

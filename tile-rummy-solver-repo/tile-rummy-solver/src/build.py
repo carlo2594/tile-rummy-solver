@@ -39,6 +39,7 @@ def head(file, title, desc, extra=''):
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="site.css">{extra}
 '''
 
@@ -441,5 +442,39 @@ pages = ['index.html', 'how-to-play.html', 'first-meld.html', 'jokers.html', 'sc
 
 /*.svg
   Cache-Control: public, max-age=604800
+
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
 ''')
+# ---------------- Installable app (PWA) ----------------
+(OUT / 'manifest.webmanifest').write_text(json.dumps({
+    "name": NAME, "short_name": "Rummy Solver", "id": "/", "start_url": "/?source=pwa", "scope": "/",
+    "display": "standalone", "background_color": "#121816", "theme_color": "#2f5d50",
+    "description": "Find the best move in Rummikub-style tile rummy games.",
+    "categories": ["games", "utilities"],
+    "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+              {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+              {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]
+}, indent=1))
+# Offline support: pages and files come from the network when online (always fresh) and from the cache when offline.
+(OUT / 'sw.js').write_text("""const CACHE = 'trs-v1';
+const CORE = ['/', '/site.css', '/site.js', '/solver.js?v=20261117', '/favicon.svg', '/icon-192.png'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;   // never touch analytics or other sites
+  e.respondWith(fetch(req).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    return res;
+  }).catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' })
+    .then(hit => hit || (req.mode === 'navigate' ? caches.match('/') : Response.error()))));
+});
+""")
+
 print('built:', sorted(p.name for p in OUT.iterdir()))
