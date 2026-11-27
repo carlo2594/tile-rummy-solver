@@ -98,6 +98,10 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 19px; margin
 :root[data-theme="dark"] .cell:not(.on).k0, :root[data-theme="dark"] .ctab.k0:not([aria-selected="true"]) { color: #ff8a80; }
 :root[data-theme="dark"] .cell:not(.on).k1, :root[data-theme="dark"] .ctab.k1:not([aria-selected="true"]) { color: #8ab4ff; }
 :root[data-theme="dark"] .cell:not(.on).k3, :root[data-theme="dark"] .ctab.k3:not([aria-selected="true"]) { color: #f0a85a; }
+.btn.try-ex { margin-top: 10px; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* Dark mode: unselected tiles were too faint to read */
+:root[data-theme="dark"] .cell:not(.on) { opacity: .8; border-color: #4a5a55; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cell:not(.on) { opacity: .8; border-color: #4a5a55; } }
 .row-end { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
 .stepper button { border: 0; background: transparent; color: var(--ink); width: 32px; height: 30px; font-size: 17px; cursor: pointer; }
@@ -111,7 +115,7 @@ h2 { font-family: var(--font-display); font-weight: 800; font-size: 19px; margin
 .check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .check input { width: 17px; height: 17px; accent-color: var(--accent); }
 button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
-.result { background: var(--felt); color: #f2f5f3; border-radius: 14px; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+.result { scroll-margin-top: 64px; background: var(--felt); color: #f2f5f3; border-radius: 14px; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
 .result h2 { color: #fff; }
 .summary { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
 .big { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1.1; }
@@ -205,6 +209,7 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
     <h1>Tile Rummy Solver</h1>
     <p class="byline">by Carlo J</p>
     <p class="lede">Tap your tiles. Get the best move. Works with Rummikub-style games.</p>
+    <button type="button" class="btn try-ex" id="example-top">▶ See an example</button>
   </header>
 
   <div class="legend-row" aria-label="How tapping works">
@@ -394,6 +399,7 @@ function render() {
   document.getElementById('initial').checked = state.initial;
   document.getElementById('savej').checked = state.saveJ !== false;
   document.getElementById('example').textContent = state.ex ? 'Clear example' : 'Load example';
+  document.getElementById('example-top').textContent = state.ex ? '✕ Clear example' : '▶ See an example';
   updateTabCounts();
   scheduleCheck();
 }
@@ -549,7 +555,8 @@ function applyMove() {
     travel(-1);
   });
 }
-document.getElementById('find-btn').addEventListener('click', runSolve);
+const showResult = () => document.getElementById('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+document.getElementById('find-btn').addEventListener('click', () => { runSolve(); showResult(); });
 
 function loadExample() {
   const put = (g, list) => list.forEach(([c, v]) => g[c][v]++);
@@ -557,14 +564,17 @@ function loadExample() {
   put(state.table, [[0,3],[0,4],[0,5],[0,6],[1,7],[2,7],[3,7],[3,9],[3,10],[3,11],[1,1],[1,2],[1,3]]);
   put(state.rack, [[0,7],[2,8],[1,12],[3,12],[1,4],[0,2]]);
 }
-document.getElementById('example').addEventListener('click', () => {
+function toggleExample(scroll) {
   if (state.ex) {
     state.table = empty(); state.rack = empty(); state.tj = 0; state.rj = 0; state.ex = false;
   } else {
     loadExample();
   }
   render(); save(); runSolve();
-});
+  if (scroll && state.ex) showResult();
+}
+document.getElementById('example').addEventListener('click', () => toggleExample(false));
+document.getElementById('example-top').addEventListener('click', () => toggleExample(true));
 
 buildGrid('table'); buildGrid('rack');
 
