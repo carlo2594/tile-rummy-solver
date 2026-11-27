@@ -259,7 +259,7 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
   </section>
 
   <div class="controls">
-    <button type="button" class="btn primary big-go" id="find-btn">Find best move</button>
+    <button type="button" class="btn primary big-go" id="find-btn">See best move ↓</button>
     <div class="opts">
       <label class="check" for="initial"><input type="checkbox" id="initial"> First meld (30 pts)</label>
       <label class="check" for="savej" title="Keeps your jokers unless playing them wins the round"><input type="checkbox" id="savej"> Save jokers for the win</label>
@@ -276,7 +276,7 @@ button:focus-visible, input:focus-visible { outline: 2.5px solid var(--accent); 
     <ol>
       <li>Tap every tile on the <strong>table</strong>.</li>
       <li>Tap the tiles in <strong>your rack</strong>.</li>
-      <li>Press <strong>Find best move</strong>.</li>
+      <li>The <strong>best move</strong> updates as you tap.</li>
       <li>Play it, then tap <strong>I played this</strong>.</li>
     </ol>
     <p>Practice with the <a href="puzzles.html">puzzles</a> · Questions? See the <a href="faq.html">FAQ</a>.</p>
@@ -344,8 +344,11 @@ const save = () => {
     past.push(histCur); if (past.length > 200) past.shift();
     future = [];
   }
-  histCur = now; persist(); updateHist();
+  histCur = now; persist(); updateHist(); scheduleSolve();
 };
+// Live results: every change re-solves after a short pause (rapid taps only trigger one solve)
+let solveTimer = null;
+function scheduleSolve() { clearTimeout(solveTimer); solveTimer = setTimeout(runSolve, 150); }
 function updateHist() {
   const b = document.getElementById('hist-back'), f = document.getElementById('hist-fwd');
   if (!b) return;
@@ -556,7 +559,13 @@ function applyMove() {
   });
 }
 const showResult = () => document.getElementById('result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-document.getElementById('find-btn').addEventListener('click', () => { runSolve(); showResult(); });
+document.getElementById('find-btn').addEventListener('click', showResult);
+// The button doubles as a live summary of the answer, so phone users see it without scrolling
+new MutationObserver(() => {
+  const h = document.querySelector('#result .summary .big, #result h2'), btn = document.getElementById('find-btn');
+  const t = h ? h.textContent.trim() : '';
+  btn.textContent = !t || t === 'Best move' ? 'See best move ↓' : t + ' ↓';
+}).observe(document.getElementById('result'), { childList: true, subtree: true });
 
 function loadExample() {
   const put = (g, list) => list.forEach(([c, v]) => g[c][v]++);
