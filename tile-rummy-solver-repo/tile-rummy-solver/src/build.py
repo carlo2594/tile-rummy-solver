@@ -4,6 +4,10 @@ OUT = SRC.parent / 'site'
 NAME = 'Tile Rummy Solver'
 DOMAIN = 'https://tilerummysolver.com'
 EMAIL = 'support@tilerummysolver.com'
+GA_ID = 'G-PW17YF4ZTV'   # Google Analytics 4 measurement ID
+GA = f'''<script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{GA_ID}');</script>
+'''
 TODAY = '2026-11-13'
 NAV = [('index.html', 'Solver'), ('how-to-play.html', 'Rules'), ('strategy.html', 'Strategy'), ('puzzles.html', 'Puzzles'), ('faq.html', 'FAQ')]
 GUIDES = [('how-to-play.html', 'How to play'), ('first-meld.html', 'First meld'), ('jokers.html', 'Jokers'), ('scoring.html', 'Scoring'),
@@ -17,7 +21,7 @@ def head(file, title, desc, extra=''):
     assert len(desc) <= 155, (file, len(desc))
     t, d = H.escape(title), H.escape(desc)
     return f'''<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{GA}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{t}</title>
 <meta name="description" content="{d}">
 <link rel="canonical" href="{clean(file)}">
@@ -372,7 +376,7 @@ f'''<h1>About</h1>
 page('privacy.html', 'Privacy Policy · Tile Rummy Solver',
  'Privacy policy for Tile Rummy Solver: what is stored on your device, how Google AdSense ads and cookies work, and your choices.',
 f'''<h1>Privacy policy</h1>
-<p class="updated">Last updated: November 13, 2026</p>
+<p class="updated">Last updated: November 27, 2026</p>
 
 <h2>Summary</h2>
 <p>{NAME} ({DOMAIN.replace('https://', '')}) has no accounts and asks for no personal information. The solver runs entirely in your browser.</p>
@@ -394,7 +398,8 @@ f'''<h1>Privacy policy</h1>
 <p>The site is hosted by Cloudflare, which processes basic technical data (such as IP addresses) to deliver pages and protect against abuse. The site uses your device's built-in fonts and loads no third-party fonts.</p>
 
 <h2>Analytics</h2>
-<p>We may use privacy-friendly analytics to count visits and see which pages are used. This data is anonymous and is not used to identify you.</p>
+<p>We use Google Analytics to understand how the site is used, for example which pages are visited, how long visits last and how often the solver is used. Google Analytics uses cookies and collects data such as your approximate location, device and browser. We don't send it the tiles you enter or any personal information. Learn more about <a href="https://policies.google.com/technologies/partner-sites">how Google uses this data</a>, or opt out with the <a href="https://tools.google.com/dlpage/gaoptout">Google Analytics opt-out browser add-on</a>.</p>
+<p>Cloudflare Web Analytics also counts visits without cookies.</p>
 
 <h2>Tips and payments</h2>
 <p>If you send a tip, the payment is handled by the tip service (such as Ko-fi). We don't see or store your card details. That service's own privacy policy applies.</p>

@@ -303,9 +303,11 @@ try {
 const persist = () => { try { localStorage.setItem('rummikub-solver', JSON.stringify(state)); } catch (e) {} };
 // History for Back / Forward: every saved change becomes a step
 let histCur = null, past = [], future = [];
+let interacted = false, solveTracked = false;   // analytics: count one real solve per page view
 const save = () => {
   const now = JSON.stringify(state);
   if (histCur !== null && now !== histCur) {
+    interacted = true;
     past.push(histCur); if (past.length > 200) past.shift();
     future = [];
   }
@@ -391,6 +393,11 @@ async function checkTable() {
   slowTimer = setTimeout(() => { el.className = 'tcheck'; el.textContent = 'Checking…'; }, 250);
   const job = await runCheckJob({ mode: 'check', table: state.table, tj: state.tj });
   if (!job) return;                         // replaced by a newer check
+  if (interacted && !solveTracked && typeof gtag === 'function') {
+    solveTracked = true;
+    const r = job.res;
+    gtag('event', 'solve', { result: job.failed ? 'error' : !r ? 'no_first_meld' : r.count === 0 ? 'no_move' : 'move' });
+  }
   if (job.failed) { clearTimeout(slowTimer); el.className = 'tcheck warn'; el.textContent = 'The solver didn’t load. Refresh the page (Ctrl+F5).'; return; }
   clearTimeout(slowTimer);
   cells.forEach(b => b.classList.remove('suspect'));

@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-PW17YF4ZTV"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-PW17YF4ZTV');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tile Rummy Solver: Find the Best Move (Rummikub-Style)</title>
 <meta name="description" content="Free tile rummy solver for Rummikub-style games. Enter the table and your rack to see the move that plays the most tiles, with jokers.">
@@ -329,9 +331,11 @@ try {
 const persist = () => { try { localStorage.setItem('rummikub-solver', JSON.stringify(state)); } catch (e) {} };
 // History for Back / Forward: every saved change becomes a step
 let histCur = null, past = [], future = [];
+let interacted = false, solveTracked = false;   // analytics: count one real solve per page view
 const save = () => {
   const now = JSON.stringify(state);
   if (histCur !== null && now !== histCur) {
+    interacted = true;
     past.push(histCur); if (past.length > 200) past.shift();
     future = [];
   }
@@ -417,6 +421,11 @@ async function checkTable() {
   slowTimer = setTimeout(() => { el.className = 'tcheck'; el.textContent = 'Checking…'; }, 250);
   const job = await runCheckJob({ mode: 'check', table: state.table, tj: state.tj });
   if (!job) return;                         // replaced by a newer check
+  if (interacted && !solveTracked && typeof gtag === 'function') {
+    solveTracked = true;
+    const r = job.res;
+    gtag('event', 'solve', { result: job.failed ? 'error' : !r ? 'no_first_meld' : r.count === 0 ? 'no_move' : 'move' });
+  }
   if (job.failed) { clearTimeout(slowTimer); el.className = 'tcheck warn'; el.textContent = 'The solver didn’t load. Refresh the page (Ctrl+F5).'; return; }
   clearTimeout(slowTimer);
   cells.forEach(b => b.classList.remove('suspect'));
