@@ -1,4 +1,5 @@
-import re, json, pathlib, html as H
+import re, json, pathlib, sys, html as H
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 SRC = pathlib.Path(__file__).resolve().parent
 OUT = SRC.parent / 'site'
 NAME = 'Tile Rummy Solver'
@@ -13,63 +14,101 @@ NAV = [('index.html', 'Solver'), ('how-to-play.html', 'Rules'), ('strategy.html'
 GUIDES = [('how-to-play.html', 'How to play'), ('first-meld.html', 'First meld'), ('jokers.html', 'Jokers'), ('scoring.html', 'Scoring'),
           ('strategy.html', 'Strategy tips'), ('puzzles.html', 'Practice puzzles'), ('faq.html', 'FAQ'), ('about.html', 'About'), ('privacy.html', 'Privacy policy')]
 
-def clean(file):
-    return DOMAIN + '/' if file == 'index.html' else DOMAIN + '/' + file.replace('.html', '')
+# English page <-> Spanish page (for hreflang links and the language switch)
+ES_PAIRS = {'index.html': 'es/index.html', 'how-to-play.html': 'es/como-jugar.html', 'first-meld.html': 'es/primera-jugada.html',
+            'jokers.html': 'es/comodines.html', 'privacy.html': 'es/privacidad.html'}
+ALT = {**ES_PAIRS, **{v: k for k, v in ES_PAIRS.items()}}
 
-def head(file, title, desc, extra=''):
+def clean(file):
+    if file.endswith('index.html'):
+        return DOMAIN + '/' + file[:-len('index.html')]
+    return DOMAIN + '/' + file.replace('.html', '')
+
+def head(file, title, desc, extra='', lang='en'):
     assert len(title) <= 60, (file, len(title), title)
     assert len(desc) <= 155, (file, len(desc))
     t, d = H.escape(title), H.escape(desc)
+    alts = ''
+    if file in ALT:
+        en, es = (file, ALT[file]) if lang == 'en' else (ALT[file], file)
+        alts = (f'\n<link rel="alternate" hreflang="en" href="{clean(en)}">'
+                f'\n<link rel="alternate" hreflang="es" href="{clean(es)}">'
+                f'\n<link rel="alternate" hreflang="x-default" href="{clean(en)}">')
+    img_alt = f'{NAME}: find the best move in tile rummy' if lang == 'en' else f'{NAME}: encuentra la mejor jugada'
     return f'''<meta charset="utf-8">
 {GA}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{t}</title>
 <meta name="description" content="{d}">
-<link rel="canonical" href="{clean(file)}">
+<link rel="canonical" href="{clean(file)}">{alts}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="{NAME}">
+<meta property="og:locale" content="{'en_US' if lang == 'en' else 'es_ES'}">
 <meta property="og:title" content="{t}">
 <meta property="og:description" content="{d}">
 <meta property="og:url" content="{clean(file)}">
 <meta property="og:image" content="{DOMAIN}/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="{NAME}: find the best move in tile rummy">
+<meta property="og:image:alt" content="{img_alt}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#2f5d50">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="site.css">{extra}
+<link rel="stylesheet" href="/site.css">{extra}
 '''
 
-def topbar(cur):
+NAV_ES = [('index.html', 'Solucionador'), ('como-jugar.html', 'Reglas'), ('primera-jugada.html', 'Primera jugada')]
+GUIDES_ES = [('como-jugar.html', 'Cómo jugar'), ('primera-jugada.html', 'Primera jugada'), ('comodines.html', 'Comodines'), ('privacidad.html', 'Privacidad'),
+             ('../strategy.html', 'Strategy (inglés)'), ('../puzzles.html', 'Puzzles (inglés)'), ('../faq.html', 'FAQ (inglés)')]
+
+def topbar(cur, lang='en'):
     cur_attr = ' aria-current="page"'
-    links = ''.join(f'<a href="{h}"{cur_attr if h == cur else ""}>{t}</a>' for h, t in NAV)
+    if lang == 'en':
+        links = ''.join(f'<a href="{h}"{cur_attr if h == cur else ""}>{t}</a>' for h, t in NAV)
+        other = ALT.get(cur, 'es/index.html')
+        links += f'<a href="{other}" hreflang="es" lang="es" title="Español">ES</a>'
+        home = 'index.html'
+    else:
+        name = cur.split('/', 1)[1]
+        links = ''.join(f'<a href="{h}"{cur_attr if h == name else ""}>{t}</a>' for h, t in NAV_ES)
+        other = '../' + ALT.get(cur, 'index.html')
+        links += f'<a href="{other}" hreflang="en" lang="en" title="English">EN</a>'
+        home = 'index.html'
     return f'''<header class="topbar"><div class="topbar-in">
-  <a class="brand" href="index.html"><span class="brand-tile" aria-hidden="true">7</span>{NAME}</a>
-  <nav class="nav" aria-label="Main">{links}</nav>
+  <a class="brand" href="{home}"><span class="brand-tile" aria-hidden="true">7</span>{NAME}</a>
+  <nav class="nav" aria-label="{'Main' if lang == 'en' else 'Principal'}">{links}</nav>
 </div></header>'''
 
 FOOT = f'''<footer class="sitefoot"><div class="sitefoot-in">
-  <nav class="guides" aria-label="Guides">{''.join(f'<a href="{h}">{t}</a>' for h, t in GUIDES)}</nav>
+  <nav class="guides" aria-label="Guides">{''.join(f'<a href="{h}">{t}</a>' for h, t in GUIDES)}<a href="es/index.html" hreflang="es" lang="es">Español</a></nav>
   <span>© <span data-year>2026</span> {NAME} · by Carlo J · <a href="mailto:{EMAIL}">{EMAIL}</a></span>
   <a class="tip" data-kofi href="#" hidden>☕ Support this project</a>
   <span class="tm">Works with Rummikub® and other tile rummy games. Rummikub® is a registered trademark of its owner. {NAME} is an independent fan-made tool and is not affiliated with or endorsed by the trademark owner.</span>
 </div></footer>
-<script src="site.js"></script>'''
+<script src="/site.js"></script>'''
 
-def page(file, title, desc, body, extra=''):
+FOOT_ES = f'''<footer class="sitefoot"><div class="sitefoot-in">
+  <nav class="guides" aria-label="Guías">{''.join(f'<a href="{h}">{t}</a>' for h, t in GUIDES_ES)}<a href="../index.html" hreflang="en" lang="en">English</a></nav>
+  <span>© <span data-year>2026</span> {NAME} · por Carlo J · <a href="mailto:{EMAIL}">{EMAIL}</a></span>
+  <a class="tip" data-kofi href="#" hidden>☕ Apoya este proyecto</a>
+  <span class="tm">Funciona con Rummikub® y otros juegos de rummy con fichas. Rummikub® es una marca registrada de su propietario. {NAME} es una herramienta independiente hecha por un aficionado, sin relación ni respaldo del propietario de la marca.</span>
+</div></footer>
+<script src="/site.js"></script>'''
+
+def page(file, title, desc, body, extra='', lang='en'):
+    (OUT / file).parent.mkdir(parents=True, exist_ok=True)
     (OUT / file).write_text(f'''<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
-{head(file, title, desc, extra)}</head>
+{head(file, title, desc, extra, lang)}</head>
 <body>
-{topbar(file)}
+{topbar(file, lang)}
 <main class="prose">
 {body}
 </main>
-{FOOT}
+{FOOT if lang == 'en' else FOOT_ES}
 </body>
 </html>
 ''')
@@ -107,6 +146,28 @@ t = t.replace('</main>\n\n<script src="solver.js', '</main>\n' + FOOT + '\n\n<sc
 assert 'class="topbar"' in t and 'class="sitefoot"' in t and 'fonts.googleapis' not in t and '/*PUZZLES*/' not in t
 (OUT / 'index.html').write_text(t)
 (OUT / 'solver.js').write_text(open(SRC / 'solver.js').read())
+
+# ---------------- Solver page in Spanish (/es/) ----------------
+from es import SOLVER_ES
+te = open(SRC / 'template.html').read().replace('/*PUZZLES*/', pz_js)
+for en_txt, es_txt in SOLVER_ES:
+    assert en_txt in te, ('Spanish translation: English text not found in template.html', en_txt)
+    te = te.replace(en_txt, es_txt)
+es_title = 'Solucionador de Rummikub: encuentra la mejor jugada'
+es_desc = 'Solucionador gratis para Rummikub y juegos de rummy con fichas. Marca la mesa y tu atril y ve la jugada que baja más fichas, con comodines.'
+es_ld = ld({"@context": "https://schema.org", "@type": "WebApplication", "name": NAME, "url": DOMAIN + "/es/", "inLanguage": "es",
+            "applicationCategory": "GameApplication", "operatingSystem": "Cualquiera (navegador web)",
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            "description": es_desc, "author": {"@type": "Person", "name": "Carlo J"}})
+te = re.sub(r'<meta charset="utf-8">.*?<style>', lambda m: head('es/index.html', es_title, es_desc, es_ld, 'es') + '<style>', te, count=1, flags=re.S)
+te = te.replace('<html lang="en">', '<html lang="es">', 1)
+te = te.replace('<h1>Rummikub Solver</h1>', '<h1>Solucionador de Rummikub</h1>')
+te = te.replace('<br>Made by Carlo J.</p>', '</p>')
+te = te.replace('<body>\n<main>', '<body>\n' + topbar('es/index.html', 'es') + '\n<main>')
+te = te.replace('</main>\n\n<script src="/solver.js', '</main>\n' + FOOT_ES + '\n\n<script src="/solver.js', 1)
+assert 'lang="es"' in te and 'class="sitefoot"' in te and "Worker('/solver.js" in te
+(OUT / 'es').mkdir(exist_ok=True)
+(OUT / 'es' / 'index.html').write_text(te)
 
 # ---------------- How to play ----------------
 page('how-to-play.html', 'How to Play Rummikub: Rules Explained Simply',
@@ -422,8 +483,158 @@ f'''<h1>That page isn't on the table</h1>
 <p style="margin-top:16px">Or read <a href="how-to-play.html">how to play</a>, the <a href="strategy.html">strategy tips</a> or the <a href="faq.html">FAQ</a>.</p>''')
 (OUT / '404.html').write_text((OUT / '404.html').read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex">\n<meta name="viewport"'))
 
+# ---------------- Spanish guides (/es/) ----------------
+page('es/como-jugar.html', 'Cómo jugar Rummikub: reglas explicadas fácil',
+ 'Las reglas de Rummikub y el rummy con fichas en palabras simples: escaleras, grupos, la primera jugada de 30 puntos, comodines y puntuación.',
+f'''<h1>Cómo jugar</h1>
+<p class="intro">Las reglas de Rummikub y juegos de rummy con fichas parecidos, explicadas en palabras simples. Se aprenden en unos cinco minutos.</p>
+
+<h2>Qué trae la caja</h2>
+<p>Hay 106 fichas: los números del 1 al 13 en cuatro colores (rojo, azul, negro y naranja), dos copias de cada una, más 2 comodines. Se juega de 2 a 4 personas.</p>
+
+<h2>Objetivo</h2>
+<p>Ser el primero en bajar a la mesa todas las fichas de tu atril.</p>
+
+<h2>Preparación</h2>
+<ol>
+  <li>Pon todas las fichas boca abajo y revuélvelas.</li>
+  <li>Cada jugador toma 14 fichas y las coloca en su atril sin que nadie las vea.</li>
+  <li>Cada jugador saca una ficha. Empieza quien saque el número más alto y el turno sigue hacia la izquierda. Devuelve esas fichas al montón.</li>
+</ol>
+
+<h2>Los dos tipos de combinaciones</h2>
+<h3>Escalera</h3>
+<p>Tres o más números seguidos del mismo color: {tl('R4 R5 R6')} o {tl('B9 B10 B11 B12')}. Una escalera no puede pasar del 13 al 1.</p>
+<h3>Grupo</h3>
+<p>Tres o cuatro fichas del mismo número, cada una de un color distinto: {tl('R8 B8 K8')} o {tl('R2 B2 K2 O2')}. Un grupo no puede tener dos fichas del mismo color.</p>
+
+<h2>Tu primera jugada: 30 puntos</h2>
+<p>Antes de hacer cualquier otra cosa, debes bajar una o más combinaciones de tu propio atril que sumen al menos 30 puntos. Por ejemplo, {tl('R10 R11 R12')} vale 33. No puedes usar fichas que ya estén en la mesa. La <a href="primera-jugada.html">guía de la primera jugada</a> lo explica en detalle.</p>
+
+<h2>Un turno normal</h2>
+<p>Después de tu primera jugada, en cada turno puedes:</p>
+<ul>
+  <li><strong>Jugar</strong> una o más fichas de tu atril, o</li>
+  <li><strong>Robar</strong> una ficha del montón si no puedes (o no quieres) jugar. Ahí termina tu turno.</li>
+</ul>
+<p>Muchos grupos juegan con un límite de un minuto por turno.</p>
+
+<h2>Reorganizar la mesa</h2>
+<p>Esto es lo que hace divertido el juego. En tu turno puedes mover las fichas que ya están en la mesa, siempre que al terminar todas las combinaciones sean válidas y hayas jugado al menos una ficha de tu atril. Puedes:</p>
+<ul>
+  <li><strong>Añadir</strong> a una combinación: pon {tl('R7')} al final de {tl('R4 R5 R6')}.</li>
+  <li><strong>Tomar</strong> una ficha de una combinación de cuatro o más para usarla en otro lado.</li>
+  <li><strong>Partir</strong> una escalera larga: {tl('B3 B4 B5 B6 B7 B8')} se convierte en {tl('B3 B4 B5')} y {tl('B6 B7 B8')}, o puedes meter una ficha en medio.</li>
+  <li><strong>Combinar</strong> fichas de varias combinaciones para formar otras nuevas.</li>
+</ul>
+<p>Encontrar estas jugadas es lo difícil, y es justo lo que hace el <a href="index.html">solucionador</a>.</p>
+
+<h2>Comodines</h2>
+<p>Un comodín puede reemplazar cualquier ficha. Si tienes la ficha exacta que representa un comodín de la mesa, puedes cambiarla y llevarte el comodín, pero debes volver a usarlo en ese mismo turno. Mira la <a href="comodines.html">guía de comodines</a>.</p>
+
+<h2>Cómo se gana y se puntúa</h2>
+<p>Gana la ronda quien primero vacía su atril. Los demás pierden el valor de las fichas que les quedan, y un comodín sin jugar cuesta 30 puntos.</p>
+
+<div class="callout"><strong>Las reglas de casa cambian.</strong> Algunos grupos usan otro total para la primera jugada u otro tiempo por turno. Pónganse de acuerdo antes de empezar.</div>
+
+<a class="cta" href="index.html">Probar el solucionador</a>''', lang='es')
+
+page('es/primera-jugada.html', 'Primera jugada en Rummikub: la regla de 30 puntos',
+ 'Cómo funciona la primera jugada de 30 puntos en Rummikub: qué cuenta, comodines, ejemplos, errores comunes y cómo encontrar tu jugada inicial.',
+f'''<h1>La primera jugada (30 puntos)</h1>
+<p class="intro">Tu jugada inicial tiene su propia regla. Hasta que la hagas, no puedes tocar la mesa.</p>
+
+<h2>La regla</h2>
+<p>Tu primera jugada debe ser una o más combinaciones válidas, todas de tu propio atril, que sumen al menos <strong>30 puntos</strong>. Cada ficha vale su número y se suman todas las combinaciones que bajes en ese turno.</p>
+<ul>
+  <li>{tl('R10 R11 R12')} = 33 puntos. Con eso basta.</li>
+  <li>{tl('B5 K5 O5')} = 15 y {tl('O7 O8 O9')} = 24. Juntas suman 39, suficiente.</li>
+  <li>{tl('R1 B1 K1')} = 3. Las fichas bajas casi no ayudan.</li>
+</ul>
+
+<h2>Lo que no puedes hacer en la primera jugada</h2>
+<ul>
+  <li>Usar fichas que ya están en la mesa o añadir a combinaciones de otros jugadores.</li>
+  <li>Reorganizar la mesa. Eso se permite a partir de tu siguiente turno.</li>
+  <li>Contar fichas que no estén en una combinación completa y válida.</li>
+</ul>
+
+<h2>Comodines en la primera jugada</h2>
+<p>Un comodín vale el número que representa. En {tl('R9 J R11')}, el comodín es un 10, así que la escalera vale 30.</p>
+
+<h2>Si no llegas a 30</h2>
+<p>Roba una ficha y termina tu turno. Es normal en las primeras rondas. Guarda juntas tus fichas altas, porque son las que te llevan más rápido a 30.</p>
+
+<h2>Consejos</h2>
+<ul>
+  <li>Busca primero escaleras y grupos altos (del 10 al 13).</li>
+  <li>Dos combinaciones pequeñas pueden sumar lo necesario. No te quedes con la primera que veas.</li>
+  <li>En el <a href="index.html">solucionador</a>, marca tu atril y activa <em>Primera jugada</em>: encuentra la jugada inicial con más puntos o te dice que robes.</li>
+</ul>''', lang='es')
+
+page('es/comodines.html', 'Comodines en Rummikub: reglas y consejos',
+ 'Cómo funcionan los comodines en Rummikub: qué pueden representar, cómo quitar uno de la mesa, la penalización de 30 puntos y cómo usarlos bien.',
+f'''<h1>Reglas y consejos de comodines</h1>
+<p class="intro">Solo hay dos comodines, y son las fichas más poderosas del juego.</p>
+
+<h2>Qué puede hacer un comodín</h2>
+<p>Un comodín reemplaza cualquier ficha que te falte para completar una combinación: {tl('R6 J R8')} es una escalera roja con el comodín como 7 rojo, y {tl('B11 K11 J')} es un grupo con el comodín como 11 rojo o naranja.</p>
+
+<h2>Quitar un comodín de la mesa</h2>
+<p>Si hay un comodín en la mesa y tienes la ficha exacta que representa, puedes poner tu ficha en su lugar y llevarte el comodín. En {tl('R6 J R8')}, quien tenga el {tl('R7')} puede tomarlo.</p>
+<ul>
+  <li>Debes volver a usar el comodín <strong>en el mismo turno</strong>, en una combinación nueva o existente, junto con al menos una ficha de tu atril.</li>
+  <li>En un grupo de tres, el comodín puede ser cualquiera de los dos colores que faltan. Normalmente se acepta cualquiera de los dos.</li>
+  <li>Muchos grupos exigen haber hecho la primera jugada antes de tomar un comodín.</li>
+</ul>
+
+<h2>La penalización de 30 puntos</h2>
+<p>Si alguien termina y te queda un comodín en el atril, pierdes <strong>30 puntos</strong>. Guardarlo hasta el final es una apuesta.</p>
+
+<h2>Cómo usarlos bien</h2>
+<ul>
+  <li><strong>Juégalo donde esté seguro.</strong> Un comodín que representa una ficha cuyas dos copias ya están en la mesa no se puede quitar.</li>
+  <li><strong>No lo gastes pronto.</strong> Un comodín que completa una gran reorganización más tarde vale más que uno usado en una combinación fácil.</li>
+  <li><strong>Deshazte de él al final de la ronda.</strong> Cuando alguien tenga dos o tres fichas, juega tu comodín antes de que te cueste 30.</li>
+</ul>
+
+<h2>Comodines en el solucionador</h2>
+<p>Usa los botones + junto a cada cuadrícula para añadir comodines en la mesa y en tu atril. El solucionador decide qué representa cada comodín y lo muestra como ☺.</p>
+<p><strong>Guardar comodines para ganar</strong> está activado por defecto: el solucionador guarda tus comodines salvo que jugarlos te permita vaciar el atril y ganar. Desactívalo para ver todas las jugadas que los usan.</p>''', lang='es')
+
+page('es/privacidad.html', 'Política de privacidad · Tile Rummy Solver',
+ 'Política de privacidad de Tile Rummy Solver: qué se guarda en tu dispositivo, anuncios, cookies, Google Analytics y tus opciones.',
+f'''<h1>Política de privacidad</h1>
+<p class="updated">Última actualización: 27 de noviembre de 2026</p>
+<p>Esta es una traducción. Si hay diferencias, vale la <a href="../privacy.html">versión en inglés</a>.</p>
+
+<h2>Resumen</h2>
+<p>{NAME} ({DOMAIN.replace('https://', '')}) no tiene cuentas ni pide información personal. El solucionador funciona por completo en tu navegador.</p>
+
+<h2>Qué se guarda en tu dispositivo</h2>
+<p>Para que no tengas que volver a marcar la mesa, el solucionador guarda tu última mesa, atril y ajustes en el almacenamiento local de tu navegador. Esto se queda en tu dispositivo, nunca se nos envía, y puedes borrarlo con el botón Empezar de nuevo o borrando los datos del sitio en tu navegador.</p>
+
+<h2>Publicidad y cookies</h2>
+<p>Este sitio puede usar Google AdSense para mostrar anuncios. Google y otros proveedores usan cookies para mostrar anuncios basados en tus visitas a este y otros sitios. Puedes desactivar los anuncios personalizados en la <a href="https://adssettings.google.com">configuración de anuncios de Google</a> o en <a href="https://www.aboutads.info/choices/">aboutads.info</a>. Más información sobre <a href="https://policies.google.com/technologies/partner-sites">cómo usa Google la información de los sitios que usan sus servicios</a>.</p>
+<p>A los visitantes del Espacio Económico Europeo, el Reino Unido y Suiza se les pide consentimiento con el aviso de Google antes de usar anuncios personalizados o cookies no esenciales.</p>
+
+<h2>Analítica</h2>
+<p>Usamos Google Analytics para entender cómo se usa el sitio, por ejemplo qué páginas se visitan, cuánto duran las visitas y cuántas veces se usa el solucionador. Google Analytics usa cookies y recoge datos como tu ubicación aproximada, dispositivo y navegador. No le enviamos las fichas que marcas ni información personal. Puedes desactivarlo con el <a href="https://tools.google.com/dlpage/gaoptout">complemento de inhabilitación de Google Analytics</a>. Cloudflare Web Analytics también cuenta visitas sin cookies.</p>
+
+<h2>Alojamiento</h2>
+<p>El sitio está alojado en Cloudflare, que procesa datos técnicos básicos (como direcciones IP) para entregar las páginas y proteger contra abusos.</p>
+
+<h2>Propinas</h2>
+<p>Si envías una propina, el pago lo gestiona el servicio de propinas (como Ko-fi). No vemos ni guardamos los datos de tu tarjeta.</p>
+
+<h2>Menores</h2>
+<p>Este sitio no está dirigido a menores de 13 años y no recogemos a sabiendas información de ellos.</p>
+
+<h2>Contacto</h2>
+<p>Escribe a <a href="mailto:{EMAIL}">{EMAIL}</a>.</p>''', lang='es')
+
 # ---------------- robots, sitemap, ads.txt, _headers ----------------
-pages = ['index.html', 'how-to-play.html', 'first-meld.html', 'jokers.html', 'scoring.html', 'strategy.html', 'puzzles.html', 'faq.html', 'about.html', 'privacy.html']
+pages = ['index.html', 'how-to-play.html', 'first-meld.html', 'jokers.html', 'scoring.html', 'strategy.html', 'puzzles.html', 'faq.html', 'about.html', 'privacy.html', 'es/index.html', 'es/como-jugar.html', 'es/primera-jugada.html', 'es/comodines.html', 'es/privacidad.html']
 (OUT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\n\nSitemap: {DOMAIN}/sitemap.xml\n')
 (OUT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + ''.join(f'  <url><loc>{clean(p)}</loc><lastmod>{TODAY}</lastmod></url>\n' for p in pages) + '</urlset>\n')

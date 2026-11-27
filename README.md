@@ -13,6 +13,7 @@ src/    The source the site is built from.
   solver.js       The solver (also runs as a background Web Worker)
   build.py        Builds every page into site/ (guides, FAQ, sitemap, etc.)
   puzzles.js      Checks the practice puzzles with the solver -> puzzles.json
+  es.py           Spanish text for the solver page (/es/); the Spanish guides are in build.py
 ```
 
 The site is plain static files: no server, no database, no API keys.
