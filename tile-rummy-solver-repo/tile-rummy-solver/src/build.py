@@ -9,6 +9,9 @@ GA_ID = 'G-PW17YF4ZTV'   # Google Analytics 4 measurement ID
 GA = f'''<script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{GA_ID}');</script>
 '''
+import hashlib
+# Version tags so browsers fetch site.css / site.js again whenever they change
+VER = {f: hashlib.md5((OUT / f).read_bytes()).hexdigest()[:8] for f in ('site.css', 'site.js')}
 TODAY = '2026-11-13'
 NAV = [('index.html', 'Solver'), ('how-to-play.html', 'Rules'), ('strategy.html', 'Strategy'), ('puzzles.html', 'Puzzles'), ('faq.html', 'FAQ')]
 GUIDES = [('how-to-play.html', 'How to play'), ('first-meld.html', 'First meld'), ('jokers.html', 'Jokers'), ('scoring.html', 'Scoring'),
@@ -56,7 +59,7 @@ def head(file, title, desc, extra='', lang='en'):
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/site.css">{extra}
+<link rel="stylesheet" href="/site.css?v={VER['site.css']}">{extra}
 '''
 
 NAV_ES = [('index.html', 'Solucionador'), ('como-jugar.html', 'Reglas'), ('primera-jugada.html', 'Primera jugada')]
@@ -87,7 +90,7 @@ FOOT = f'''<footer class="sitefoot"><div class="sitefoot-in">
   <a class="tip" data-kofi href="#" hidden>☕ Support this project</a>
   <span class="tm">Works with Rummikub® and other tile rummy games. Rummikub® is a registered trademark of its owner. {NAME} is an independent fan-made tool and is not affiliated with or endorsed by the trademark owner.</span>
 </div></footer>
-<script src="/site.js"></script>'''
+<script src="/site.js?v={VER['site.js']}"></script>'''
 
 FOOT_ES = f'''<footer class="sitefoot"><div class="sitefoot-in">
   <nav class="guides" aria-label="Guías">{''.join(f'<a href="{h}">{t}</a>' for h, t in GUIDES_ES)}<a href="../index.html" hreflang="en" lang="en">English</a></nav>
@@ -95,7 +98,7 @@ FOOT_ES = f'''<footer class="sitefoot"><div class="sitefoot-in">
   <a class="tip" data-kofi href="#" hidden>☕ Apoya este proyecto</a>
   <span class="tm">Funciona con Rummikub® y otros juegos de rummy con fichas. Rummikub® es una marca registrada de su propietario. {NAME} es una herramienta independiente hecha por un aficionado, sin relación ni respaldo del propietario de la marca.</span>
 </div></footer>
-<script src="/site.js"></script>'''
+<script src="/site.js?v={VER['site.js']}"></script>'''
 
 def page(file, title, desc, body, extra='', lang='en'):
     (OUT / file).parent.mkdir(parents=True, exist_ok=True)
